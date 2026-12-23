@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiError, makeApi, normCode, normTicker, parseKind, parseSort, searchFunds, summary } from "../src/lib/api.ts";
+import { currentStatus } from "../src/lib/fundStatus.ts";
 import { handleMessage, PROTOCOL_VERSIONS } from "../src/lib/mcp.ts";
 import { mcpTools } from "../src/lib/mcpTools.ts";
 
@@ -69,6 +70,11 @@ const db = {
   getFund: async (code) => (FUNDS.some((f) => f.code === code) ? { code, name: `${code} FON`, kind: "YAT", history: hist(1, code === "BBB" ? 0.01 : 0.001), alloc: { hs: 90, r: 10 }, allocDate: "2026-10-09", active: true, tasfiye: null } : null),
   getHoldings: async () => ({ holdings: [{ ticker: "THYAO", weight: 8.234 }], report: "2026/09", published: "2026-10-01" }),
   getBench: async () => ({ BIST100: hist(10000, 5) }),
+  getStatuses: async () => ({ status: currentStatus([
+    { code: "DDD", status: "tasfiye", date: "2026-09-17", scope: "liste", bulletin: "2026-60", url: "https://spk.gov.tr/x.pdf" },
+    { code: "BBB", status: "acik", date: "2026-11-30", scope: "liste", bulletin: "2026-86", url: "https://spk.gov.tr/y.pdf" },
+    { code: "ZZZ", status: "kapali", date: "2026-09-17", scope: "sirket", bulletin: "2026-60", url: "https://spk.gov.tr/x.pdf" }]),
+    bulletin: { no: "2026-92", date: "2026-12-22", url: "https://spk.gov.tr/z.pdf" } }),
   tickerFunds: async () => [{ code: "BBB", name: "BETA", kind: "YAT", weight: 8.2, size: 5e8, amount: 4.1e7 }, { code: "EEE", name: "E", kind: "EMK", weight: 0.5, size: 1e8, amount: 5e5 }],
 };
 const api = makeApi(db);
@@ -120,7 +126,7 @@ test("mcp: hatalı istek, bilinmeyen metot ve araç", async () => {
 
 test("mcp: tools/list şemaları ve salt-okur ipuçları", async () => {
   const { tools: list } = (await call("tools/list")).result;
-  assert.deepEqual(list.map((t) => t.name), ["search_funds", "get_fund", "funds_holding_stock", "compare_funds", "run_scan"]);
+  assert.deepEqual(list.map((t) => t.name), ["search_funds", "get_fund", "funds_holding_stock", "compare_funds", "fund_status", "run_scan"]);
   for (const t of list) {
     assert.equal(t.inputSchema.type, "object");
     assert.equal(t.annotations.readOnlyHint, true);
@@ -148,4 +154,14 @@ test("mcp: tools/call sonuç metni + structuredContent; kullanıcı hatası isEr
   assert.equal(c.isError, true);
   const s = (await call("tools/call", { name: "run_scan", arguments: { slug: "en-buyuk-fonlar", limit: 1 } })).result;
   assert.deepEqual(s.structuredContent.items.map((f) => f.code), ["BBB"]);
+});
+
+test("fund-status: durumlar, filtreler, son bülten; TEFAS'ta olmayan fon dışarıda", async () => {
+  const all = await api.statuses();
+  assert.deepEqual(all.items.map((i) => [i.code, i.status, i.since]), [["BBB", "acik", "2026-11-30"], ["DDD", "tasfiye", "2026-09-17"]]);
+  assert.deepEqual(all.counts, { tasfiye: 1, kapali: 0, acik: 1 });
+  assert.equal(all.last_bulletin.no, "2026-92");
+  assert.deepEqual((await api.statuses({ status: "tasfiye" })).items.map((i) => i.code), ["DDD"]);
+  assert.deepEqual((await api.statuses({ codes: ["bbb"] })).items.map((i) => i.code), ["BBB"]);
+  await assert.rejects(() => api.statuses({ status: "yok" }), ApiError);
 });

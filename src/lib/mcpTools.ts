@@ -1,5 +1,6 @@
 // MCP araçları: /api/v1 ile aynı sorgu katmanı (lib/api.ts). Hepsi salt-okur.
 import { ApiError, normCode, normTicker, parseKind, parseSort, SORT_KEYS, type makeApi } from "./api.ts";
+import { STATUS_KEYS } from "./fundStatus.ts";
 import { SCANS } from "./scans.ts";
 import { ToolError, type Tool } from "./mcp.ts";
 
@@ -72,6 +73,21 @@ export function mcpTools(api: Api): Tool[] {
       run: guard(async (a) => {
         if (!Array.isArray(a.codes)) throw new ApiError(400, "codes bir dizi olmalı");
         return api.compare(a.codes);
+      }),
+    },
+    {
+      name: "fund_status", title: "Tasfiye ve işlem durumu",
+      description: "SPK Kurul Bülteni kararlarına göre tasfiyede olan (tasfiye), alım satıma kapatılmış (kapali) ve yeniden açılmış (acik) fonlar: karar tarihi, bülten numarası ve bağlantısı. Listede olmayan fon için bilinen karar yoktur; last_bulletin okunan son bültendir.",
+      inputSchema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          codes: { type: "array", items: { type: "string" }, description: "Yalnız bu fon kodları (boş = hepsi)" },
+          status: { type: "string", enum: [...STATUS_KEYS], description: "Yalnız bu durum" },
+        },
+      },
+      run: guard(async (a) => {
+        if (a.codes != null && !Array.isArray(a.codes)) throw new ApiError(400, "codes bir dizi olmalı");
+        return api.statuses({ status: a.status as string | undefined, codes: a.codes as string[] | undefined });
       }),
     },
     {

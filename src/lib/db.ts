@@ -1,4 +1,5 @@
 import pg from "pg";
+import { currentStatus, type FundStatus, type StatusEvent } from "./fundStatus";
 import { classify, fold, riskOf } from "./classify";
 import { median } from "./stats";
 import { diffHoldings, type HoldDiff } from "./holdingsDiff";
@@ -150,6 +151,16 @@ const fundMeta = cached(async (code: string) => {
   ]);
   return { alloc: a.rows[0]?.data ?? {}, allocDate: a.rows[0]?.date ?? null, allocKap: a.rows[0]?.kap ?? false, tasfiye: (liq.rows[0]?.d ?? null) as string | null };
 }, (code) => code);
+// SPK bültenlerinden fon durumları + kurucuların KAP tasfiye duyuruları (pozitif numara: gerçek KAP bildirimi); bulletin: okunan son bülten
+export const getStatuses = cached(async (): Promise<{ status: Map<string, FundStatus>; bulletin: { no: string; date: string; url: string } | null }> => {
+  const [ev, last] = await Promise.all([
+    pool.query(`SELECT code, status, date::text, scope, bulten AS bulletin, url FROM fund_status
+      UNION ALL SELECT code, 'tasfiye', published::date::text, 'kap', NULL, 'https://www.kap.org.tr/tr/Bildirim/' || disclosure_index
+      FROM kap_notif WHERE subject = 'Fon Tasfiye Duyurusu' AND disclosure_index > 0`),
+    pool.query(`SELECT no, published::text AS date, url FROM spk_bulten_scanned WHERE published IS NOT NULL ORDER BY published DESC, split_part(no, '-', 2)::int DESC LIMIT 1`),
+  ]);
+  return { status: currentStatus(ev.rows as StatusEvent[]), bulletin: last.rows[0] ?? null };
+}, () => "s");
 const activeFrom = cached(async (): Promise<string> => (await pool.query(`SELECT (max(date) - ${ACTIVE_DAYS})::text AS min FROM info`)).rows[0].min, () => "a");
 
 export async function getFund(code: string): Promise<Detail | null> {

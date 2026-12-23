@@ -51,11 +51,12 @@ Agent'lar için önerilen uçlar. Alan adları İngilizce ve sabit; CORS açık;
 - \`GET ${u("/api/v1/funds/{KOD}?history=365")}\`: fon detayı (getiriler, endeks kıyası, risk, varlık dağılımı, hisse portföyü, isteğe bağlı fiyat geçmişi)
 - \`GET ${u("/api/v1/stocks/{HISSE}?min_weight=1")}\`: hisseyi tutan fonlar
 - \`GET ${u("/api/v1/compare?codes=KOD1,KOD2")}\`: 2-10 fon getirileri ve korelasyon
+- \`GET ${u("/api/v1/fund-status?status={tasfiye|kapali|acik}&codes=KOD1,KOD2")}\`: SPK bültenlerine göre tasfiyede, alım satıma kapalı ve yeniden açılmış fonlar
 - \`GET ${u("/api/v1/scans/{slug}")}\`: hazır tarama sonucu
 
 ## MCP
 
-- \`${u("/mcp")}\`: MCP sunucusu (Streamable HTTP, durumsuz, POST). Araçlar: search_funds, get_fund, funds_holding_stock, compare_funds, run_scan
+- \`${u("/mcp")}\`: MCP sunucusu (Streamable HTTP, durumsuz, POST). Araçlar: search_funds, get_fund, funds_holding_stock, compare_funds, fund_status, run_scan
 
 ## Sitenin iç uçları
 

@@ -11,6 +11,7 @@ const ENDPOINTS: [string, string, string][] = [
   ["GET", "/api/v1/stocks/THYAO?min_weight=1", "Hisseyi tutan fonlar: ağırlık ve tahmini TL pozisyon"],
   ["GET", "/api/v1/compare?codes=AFT,TCD", "2-10 fon: getiriler ve 1 yıllık günlük getiri korelasyonu"],
   ["GET", `/api/v1/scans/${SCANS[0].slug}`, "Hazır tarama sonucu"],
+  ["GET", "/api/v1/fund-status?status=tasfiye", "SPK bültenlerine göre tasfiyede (tasfiye), alım satıma kapalı (kapali) ve yeniden açılmış (acik) fonlar; codes=KOD1,KOD2"],
   ["GET", "/api/v1/openapi.json", "OpenAPI 3.1 belgesi"],
   ["POST", "/mcp", "MCP sunucusu (Streamable HTTP, durumsuz)"],
 ];
@@ -19,6 +20,7 @@ const TOOLS: [string, string][] = [
   ["get_fund", "Fon detayı, isteğe bağlı fiyat geçmişi"],
   ["funds_holding_stock", "Bir hisseyi tutan fonlar"],
   ["compare_funds", "2-10 fonu karşılaştır"],
+  ["fund_status", "Tasfiyede, alım satıma kapalı ve yeniden açılmış fonlar (SPK bültenleri)"],
   ["run_scan", "Hazır taramalardan birini çalıştır"],
 ];
 const pre = "overflow-x-auto rounded-lg border bg-muted/40 p-3 text-xs";
