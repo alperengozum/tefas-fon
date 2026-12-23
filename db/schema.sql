@@ -58,3 +58,13 @@ CREATE TABLE IF NOT EXISTS holdings_hist (code text NOT NULL, period date NOT NU
 CREATE INDEX IF NOT EXISTS holdings_hist_ticker ON holdings_hist (ticker);
 -- Veri sürümü: crawler script'leri yazımı bitirince damgalar, web süreci değişince bellek önbelleğini boşaltır (src/lib/db.ts)
 CREATE TABLE IF NOT EXISTS data_version (id int PRIMARY KEY, at timestamptz NOT NULL);
+-- SPK Kurul Bülteni'nden okunan fon durumu kararları (scripts/spk-status.mjs): tasfiye / kapali (alım satıma) / acik (yeniden açıldı).
+-- Bir fonun birden çok kararı olabilir; geçerli olan en yenisi (src/lib/fundStatus.ts)
+CREATE TABLE IF NOT EXISTS fund_status (
+  code text NOT NULL, bulten text NOT NULL, status text NOT NULL, date date NOT NULL, scope text NOT NULL, url text NOT NULL,
+  PRIMARY KEY (code, bulten)
+);
+-- v: ayrıştırıcı sürümü (artınca bülten yeniden okunur); published/url: "bilgi hangi bültene kadar" sorusu için
+ALTER TABLE spk_bulten_scanned ADD COLUMN IF NOT EXISTS v int NOT NULL DEFAULT 1;
+ALTER TABLE spk_bulten_scanned ADD COLUMN IF NOT EXISTS published date;
+ALTER TABLE spk_bulten_scanned ADD COLUMN IF NOT EXISTS url text;

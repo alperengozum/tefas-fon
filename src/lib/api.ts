@@ -1,5 +1,6 @@
 // Herkese açık API (/api/v1) ve MCP sunucusu (/mcp) için ortak sorgu katmanı. Alan adları İngilizce ve sabit
 // (sitenin kendi /api/funds sıkıştırılmış biçiminden bağımsız): sözleşme değişirse /api/v2.
+import { STATUS_KEYS, type FundStatus } from "./fundStatus.ts";
 import type { Fund } from "./db";
 import { fold } from "./classify.ts";
 import { ret, RETURNS, BENCH } from "./analytics.ts";
@@ -34,6 +35,7 @@ export function summary(f: Fund) {
     url: `/fon/${f.code}`,
   };
 }
+const statusOut = (s?: FundStatus) => (s ? { status: s.status, since: s.since, scope: s.scope, bulletin: s.bulletin, source_url: s.url } : null);
 export type FundSummary = ReturnType<typeof summary>;
 
 export type SearchOpts = {
@@ -94,6 +96,7 @@ type Deps = {
   getFund: (code: string) => Promise<{ code: string; name: string; kind: string; history: (Pt & { size: number; investors: number; shares: number })[]; alloc: Record<string, number>; allocDate: string | null; active?: boolean; tasfiye?: string | null } | null>;
   getHoldings: (code: string) => Promise<{ holdings: { ticker: string; weight: number }[]; report: string | null; published: string | null }>;
   getBench: () => Promise<Record<string, Pt[]>>;
+  getStatuses: () => Promise<{ status: Map<string, FundStatus>; bulletin: { no: string; date: string; url: string } | null }>;
   tickerFunds: (ticker: string) => Promise<{ code: string; name: string; kind: string; weight: number; size: number | null; amount: number | null }[]>;
 };
 
@@ -111,7 +114,7 @@ export function makeApi(db: Deps) {
   async function fund(code: string, historyDays = 0) {
     const f = await db.getFund(code);
     if (!f) throw new ApiError(404, `Fon bulunamadı: ${code}`);
-    const [{ funds: listed, ref }, h, bench] = await Promise.all([db.listFunds(f.kind), db.getHoldings(code), db.getBench()]);
+    const [{ funds: listed, ref }, h, bench, st] = await Promise.all([db.listFunds(f.kind), db.getHoldings(code), db.getBench(), db.getStatuses()]);
     const me = listed.find((x) => x.code === code);
     const last = f.history[f.history.length - 1];
     const days = Math.min(Math.max(0, Math.floor(historyDays)), 1825);
@@ -121,6 +124,7 @@ export function makeApi(db: Deps) {
       ...(me ? summary(me) : { code: f.code, name: f.name, kind: kindKey(f.kind), active: f.active ?? false }),
       date: last.date, price: last.price, size: last.size, investors: last.investors,
       liquidation_notice: f.tasfiye ?? null,
+      trading_status: statusOut(st.status.get(code)),
       returns: periodReturns(f.history),
       benchmarks: Object.fromEntries(BENCH.filter(([s]) => bench[s]?.length).map(([s, n]) => [s, { name: n, returns: periodReturns(bench[s]) }])),
       allocation: { date: f.allocDate, items: Object.entries(f.alloc).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ key: k, name: label(k), pct: r2(v) })) },
@@ -128,6 +132,22 @@ export function makeApi(db: Deps) {
       history: days ? f.history.filter((r) => r.date >= cut).map((r) => ({ date: r.date, price: r.price, size: r.size, investors: r.investors })) : undefined,
       url: `/fon/${f.code}`,
     };
+  }
+
+  // İşlem durumu: tasfiyedeki, alım satıma kapatılmış ve yeniden açılmış fonlar. Listede olmayan fon için bilinen karar yok demektir.
+  async function statuses(o: { status?: string; codes?: string[] } = {}) {
+    if (o.status && !(STATUS_KEYS as string[]).includes(o.status)) throw new ApiError(400, `Geçersiz durum: ${o.status} (${STATUS_KEYS.join(", ")})`);
+    const [{ ref, funds: every }, { status, bulletin }] = await Promise.all([all(Object.values(KINDS)), db.getStatuses()]);
+    const known = new Map(every.map((f) => [f.code, f])), want = o.codes?.length ? new Set(o.codes.map(normCode)) : null;
+    const items = [...status.values()].filter((s) => known.has(s.code) && (!o.status || s.status === o.status) && (!want || want.has(s.code)))
+      .sort((a, b) => (a.since < b.since ? 1 : a.since > b.since ? -1 : a.code < b.code ? -1 : 1))
+      .map((s) => {
+        const f = known.get(s.code)!;
+        // karar "kapali" olsa da kurucu fonu kendisi açmış olabilir (2026/67): son hafta giriş çıkış varsa işlem görüyor
+        return { code: s.code, name: f.name, kind: kindKey(f.kind), founder: f.founder, ...statusOut(s)!, flow_w1: f.flow_w1 == null ? null : Math.round(f.flow_w1) };
+      });
+    const counts = Object.fromEntries(STATUS_KEYS.map((k) => [k, items.filter((i) => i.status === k).length]));
+    return { data_date: ref, last_bulletin: bulletin, counts, items };
   }
 
   async function stockFunds(ticker: string, minWeight = 0) {
@@ -157,5 +177,5 @@ export function makeApi(db: Deps) {
     return { slug: s.slug, title: s.title, description: s.description, data_date: ref, items: runScan(s, funds, Math.min(Math.max(1, limit), 50)).map(summary) };
   }
 
-  return { funds, fund, stockFunds, compare, scan };
+  return { funds, fund, stockFunds, statuses, compare, scan };
 }

@@ -1,5 +1,6 @@
 // /api/v1 OpenAPI 3.1 belgesi (agent'lar ve istemci üreticileri için). Şemalar lib/api.ts çıktısıyla aynı tutulmalı.
 import { SORT_KEYS } from "./api";
+import { STATUS_KEYS } from "./fundStatus";
 import { SCANS } from "./scans";
 import { SITE_NAME } from "./seo";
 
@@ -60,6 +61,13 @@ export function openapi(origin: string) {
           responses: { 200: ok("Compare"), 400: ERR, 429: LIMITED },
         },
       },
+      "/api/v1/fund-status": {
+        get: {
+          operationId: "fundStatus", summary: "Tasfiyede, alım satıma kapalı ve yeniden açılmış fonlar (SPK Kurul Bülteni kararları)",
+          parameters: [q("status", "Yalnız bu durum", { type: "string", enum: [...STATUS_KEYS] }), q("codes", "Virgülle ayrılmış fon kodları (boş = hepsi)", { type: "string" })],
+          responses: { 200: ok("FundStatusList"), 400: ERR, 429: LIMITED },
+        },
+      },
       "/api/v1/scans/{slug}": {
         get: {
           operationId: "runScan", summary: "Hazır tarama",
@@ -89,6 +97,7 @@ export function openapi(origin: string) {
             type: "object",
             properties: {
               data_date: { type: "string" }, date: { type: "string" }, liquidation_notice: { type: ["string", "null"] },
+              trading_status: { anyOf: [{ $ref: "#/components/schemas/TradingStatus" }, { type: "null" }], description: "null: bilinen SPK/KAP kararı yok" },
               benchmarks: { type: "object", additionalProperties: { type: "object", properties: { name: { type: "string" }, returns: RET } } },
               allocation: { type: "object", properties: { date: { type: ["string", "null"] }, items: { type: "array", items: { type: "object", properties: { key: { type: "string" }, name: { type: "string" }, pct: { type: "number" } } } } } },
               holdings: { type: "object", properties: { report: { type: ["string", "null"] }, published: { type: ["string", "null"] }, items: { type: "array", items: { type: "object", properties: { ticker: { type: "string" }, weight: { type: "number" } } } } } },
@@ -96,6 +105,17 @@ export function openapi(origin: string) {
             },
           }],
         },
+        TradingStatus: { type: "object", properties: {
+          status: { type: "string", enum: [...STATUS_KEYS], description: "tasfiye: tasfiyede, kapali: alım satıma kapatıldı, acik: yeniden açıldı" },
+          since: { type: "string", format: "date" }, scope: { type: "string", enum: ["liste", "sirket", "talep", "kap"], description: "liste: karardaki fon listesi, sirket: kurucunun bütün fonları, talep: kurucunun kendi başvurusu, kap: kurucunun KAP duyurusu" },
+          bulletin: { type: ["string", "null"], description: "SPK bülten numarası" }, source_url: { type: ["string", "null"] },
+        } },
+        FundStatusList: { type: "object", properties: {
+          data_date: { type: "string", format: "date" },
+          last_bulletin: { type: ["object", "null"], description: "Okunan son SPK bülteni: bilgi bu bültene kadar günceldir", properties: { no: { type: "string" }, date: { type: "string", format: "date" }, url: { type: "string" } } },
+          counts: { type: "object", additionalProperties: { type: "integer" } },
+          items: { type: "array", items: { allOf: [{ $ref: "#/components/schemas/TradingStatus" }, { type: "object", properties: { code: { type: "string" }, name: { type: "string" }, kind: { type: "string" }, founder: { type: "string" }, flow_w1: { type: ["number", "null"], description: "Son 1 hafta net giriş (TL); kapalı görünen fonda 0'dan farklıysa kurucu yeniden açmış olabilir" } } }] } },
+        } },
         StockFunds: { type: "object", properties: { ticker: { type: "string" }, count: { type: "integer" }, items: { type: "array", items: { type: "object", properties: { code: { type: "string" }, name: { type: "string" }, kind: { type: "string" }, weight: { type: "number" }, fund_size: { type: ["number", "null"] }, est_position_tl: { type: ["number", "null"] } } } } } },
         Compare: { type: "object", properties: { missing: { type: "array", items: { type: "string" } }, funds: { type: "array", items: { type: "object", properties: { code: { type: "string" }, name: { type: "string" }, kind: { type: "string" }, price: { type: "number" }, returns: RET } } }, correlation_1y: { type: "object", properties: { codes: { type: "array", items: { type: "string" } }, matrix: { type: "array", items: { type: "array", items: { type: ["number", "null"] } } } } } } },
         Scan: { type: "object", properties: { slug: { type: "string" }, title: { type: "string" }, description: { type: "string" }, data_date: { type: "string" }, items: { type: "array", items: { $ref: "#/components/schemas/FundSummary" } } } },

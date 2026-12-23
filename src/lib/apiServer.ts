@@ -1,9 +1,9 @@
 // /api/v1 ve /mcp rotalarının ortak bağlamı: DB'ye bağlı API örneği ve JSON yanıt yardımcıları (CORS açık, kimlik doğrulama yok).
-import { getBench, getFund, getHoldings, listFunds, tickerFunds } from "./db";
+import { getBench, getFund, getHoldings, getStatuses, listFunds, tickerFunds } from "./db";
 import { ApiError, makeApi } from "./api";
 import { mcpTools } from "./mcpTools";
 
-export const api = makeApi({ listFunds, getFund, getHoldings, getBench, tickerFunds });
+export const api = makeApi({ listFunds, getFund, getHoldings, getBench, getStatuses, tickerFunds });
 export const tools = mcpTools(api);
 
 export const CORS = {
